@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Creador de Facturas - ANSAFOR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería PDF de Alta Fidelidad -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --brand-blue: #7bc4e8;
+            --brand-blue-light: #e0f2fa;
+        }
+
+        * { box-sizing: border-box; }
+        
+        body {
+            background-color: #cbd5e1;
+            font-family: Arial, sans-serif;
+            margin: 0; padding: 0;
+            color: #000;
+        }
+
+        /* ==========================================================================
+           MENÚ SUPERIOR Y PESTAÑAS
+           ========================================================================== */
+        .top-navbar {
+            background: linear-gradient(to bottom, #1e293b, #0f172a);
+            height: 60px; width: 100%; position: fixed;
+            top: 0; left: 0; z-index: 2000;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 20px; border-bottom: 3px solid #3b82f6;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .app-title {
+            color: white; font-size: 1.25rem; font-weight: bold;
+            display: flex; align-items: center; gap: 10px;
+        }
+
+        .tabs-container { display: flex; gap: 10px; }
+
+        .btn-biselado {
+            background: linear-gradient(to bottom, #f8fafc, #e2e8f0);
+            border: 1px solid #94a3b8; border-bottom: 3px solid #64748b; border-right: 3px solid #64748b;
+            border-radius: 6px; padding: 8px 16px; font-size: 0.9rem; font-weight: bold;
+            color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;
+            transition: all 0.1s;
+        }
+        
+        .btn-biselado:active {
+            transform: translate(2px, 2px); border-bottom: 1px solid #94a3b8; border-right: 1px solid #94a3b8;
+            background: #e2e8f0;
+        }
+
+        .btn-blue { color: #0369a1; }
+        .btn-green { color: #15803d; }
+        .btn-orange { color: #b45309; }
+        .btn-purple { color: #6d28d9; }
+
+        /* ==========================================================================
+           CARPETA LATERAL
+           ========================================================================== */
+        .sidebar {
+            width: 320px; background-color: #f8fafc; border-right: 2px solid #cbd5e1;
+            height: calc(100vh - 60px); position: fixed; left: -320px; top: 60px;
+            transition: left 0.3s ease; z-index: 1500; box-shadow: 5px 0 15px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column;
+        }
+        .sidebar.open { left: 0; }
+        .sidebar-header { padding: 1rem; background: #e2e8f0; border-bottom: 1px solid #cbd5e1; display: flex; justify-content: space-between; }
+        .invoice-list { flex-grow: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+        .saved-item { background-color: white; padding: 1rem; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; border-left: 4px solid transparent; }
+        .saved-item:hover { background-color: #f1f5f9; }
+        .saved-item.active { border-left-color: #3b82f6; background-color: #eff6ff; }
+
+        /* ==========================================================================
+           ESPACIO DE TRABAJO (A4)
+           ========================================================================== */
+        .workspace { padding-top: 90px; padding-bottom: 40px; display: flex; justify-content: center; width: 100%; }
+
+        .a4-paper {
+            width: 210mm; min-height: 297mm; background: white;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); padding: 20mm 15mm;
+            position: relative; display: flex; flex-direction: column;
+        }
+
+        #pdf-content { 
+            width: 100%; height: 100%; display: flex; flex-direction: column; 
+            flex-grow: 1; background-color: #ffffff; 
+            /* Se añade un pequeño padding a todo el render para proteger bordes */
+            padding: 5px; box-sizing: border-box; 
+        }
+
+        /* ==========================================================================
+           CABECERA Y LOGOS
+           ========================================================================== */
+        .header-section { position: relative; text-align: center; margin-bottom: 25px; }
+        .logo-stripe {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+            width: 140px; height: 100%; background-color: var(--brand-blue-light); z-index: 0;
+        }
+        .logo-content { position: relative; z-index: 1; padding: 20px 0; }
+        .logo-an { font-family: 'Times New Roman', Times, serif; font-size: 130px; line-height: 0.8; color: var(--brand-blue); font-weight: normal; }
+        .logo-safor { font-family: Arial, sans-serif; font-size: 38px; color: var(--brand-blue); letter-spacing: 12px; font-weight: 300; margin-left: 12px; position: relative; }
+        .logo-safor-reflejo {
+            position: absolute; top: 100%; left: 0; right: 0; transform: scaleY(-0.8);
+            background: linear-gradient(to bottom, var(--brand-blue), transparent);
+            -webkit-background-clip: text; color: transparent; opacity: 0.15; pointer-events: none;
+        }
+        .logo-subtitle { margin-top: 25px; color: var(--brand-blue); font-size: 15px; letter-spacing: 0.5px; font-weight: bold;}
+
+        .info-table { width: 100%; border-collapse: collapse; margin-bottom: 25px; position: relative; z-index: 10;}
+        .info-table td { vertical-align: top; font-size: 11px; }
+        .client-box { font-size: 12px; font-weight: bold; width: 100%; }
+
+        .meta-table { width: 350px; border-collapse: collapse; margin-bottom: 15px; font-weight: bold; font-size: 12px; position: relative; z-index: 10;}
+        .meta-table td { padding-bottom: 6px; }
+
+        /* ==========================================================================
+           TABLA MAESTRA (ARQUITECTURA DE BORDES EXACTA)
+           ========================================================================== */
+        .table-wrapper {
+            flex-grow: 1; 
+            display: flex; flex-direction: column;
+            position: relative; z-index: 10;
+            padding: 5px; /* PREVIENE QUE EL PDF RECORTE LOS BORDES LATERALES */
+        }
+
+        .pdf-table {
+            width: 100%; 
+            border-collapse: separate; /* OBLIGATORIO PARA EVITAR BUG DE GROSOR EN HTML2CANVAS */
+            border-spacing: 0;
+            table-layout: fixed;
+            background-color: white;
+        }
+
+        /* ----- REGLAS GEOMÉTRICAS DE ENCAJE PERFECTO ----- */
+        /* Encabezados */
+        .pdf-table th {
+            border-top: 2px solid #000000;
+            border-bottom: 2px solid #000000;
+            border-right: 2px solid #000000;
+            padding: 8px 6px; font-size: 12px; font-weight: bold; 
+            background-color: #f8fafc; text-align: center;
+        }
+        .pdf-table th.th-left { border-left: 2px solid #000000; text-align: left; padding-left: 10px; }
+        .pdf-table th.th-right { text-align: center; } /* Mantiene el texto centrado pero dibuja derecha */
+
+        /* Cuerpo (Ítems) */
+        .pdf-table td {
+            border-right: 2px solid #000000;
+            padding: 6px; font-size: 12px; vertical-align: top;
+        }
+        .pdf-table td.td-left { border-left: 2px solid #000000; }
+        .pdf-table td.td-center { text-align: center; }
+        .pdf-table td.td-right { text-align: right; padding-right: 8px; }
+
+        /* Fila expansiva (Empuja hasta abajo) */
+        .spacer-row td { padding: 0; }
+
+        /* ----- BLOQUE DE TOTALES INTEGRADO Y ALINEADO ----- */
+        .tfoot-blank {
+            border-top: 2px solid #000000 !important; /* Cierra la tabla principal horizontalmente */
+            border-right: 2px solid #000000 !important; /* Pared izquierda del recuadro de totales */
+            border-bottom: none !important;
+            border-left: none !important; /* El área bajo actividad está en blanco, sin borde exterior izquierdo */
+        }
+
+        .tfoot-label-top, .tfoot-value-top {
+            border-top: 2px solid #000000;
+            border-bottom: 2px solid #000000;
+            border-right: 2px solid #000000;
+            border-left: none; /* La pared la pone tfoot-blank */
+            padding: 6px 8px; font-weight: bold; font-size: 12px; text-align: right;
+        }
+
+        .tfoot-label-mid, .tfoot-value-mid {
+            border-bottom: 2px solid #000000;
+            border-right: 2px solid #000000;
+            border-left: none;
+            padding: 6px 8px; font-weight: bold; font-size: 12px; text-align: right;
+        }
+
+        .tfoot-label-bot, .tfoot-value-bot {
+            border-bottom: 2px solid #000000;
+            border-right: 2px solid #000000;
+            border-left: none;
+            padding: 6px 8px; font-weight: bold; font-size: 14px; text-align: right;
+            background-color: var(--brand-blue-light); /* Resalte en azul clarito corporativo */
+        }
+        
+        /* Pared izquierda interior para el bloque de totales debajo de la primera fila */
+        .tfoot-label-mid, .tfoot-label-bot { border-left: 2px solid #000000; }
+
+        /* ==========================================================================
+           EDICIÓN E INTERFAZ
+           ========================================================================== */
+        [contenteditable="true"] { 
+            outline: none; width: 100%; min-height: 1.2em; display: inline-block; cursor: text; 
+            word-wrap: break-word; white-space: pre-wrap;
+        }
+        [contenteditable="true"]:empty:before { content: attr(data-placeholder); color: #94a3b8; pointer-events: none; }
+
+        .btn-delete {
+            position: absolute; left: -25px; top: 4px; background: #fef2f2; color: #ef4444; border: 1px solid #fca5a5;
+            border-radius: 4px; width: 20px; height: 20px; cursor: pointer; display: flex; justify-content: center; align-items: center;
+            font-size: 12px; transition: 0.2s; z-index: 50;
+        }
+        .btn-delete:hover { background: #ef4444; color: white; }
+        
+        .td-relative { position: relative; }
+
+        .btn-add-row {
+            margin-top: 15px; background: #10b981; color: white; padding: 8px 16px; border: none; border-radius: 6px;
+            font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .invoice-footer { margin-top: 20px; font-size: 10px; line-height: 1.4; position: relative; z-index: 10; padding: 0 5px;}
+        
+        #status-toast {
+            position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: white; padding: 12px 24px;
+            border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); transform: translateY(150%);
+            transition: transform 0.3s; z-index: 3000; font-weight: bold;
+        }
+        #status-toast.show { transform: translateY(0); }
+
+        .exporting-pdf .no-print,
+        .exporting-pdf .btn-delete,
+        .exporting-pdf .logo-safor-reflejo,
+        .exporting-pdf .btn-add-row { display: none !important; }
+        
+        .exporting-pdf [contenteditable="true"]:empty:before { content: ""; display: none !important; }
+        .exporting-pdf body { background: white; }
+        .exporting-pdf .a4-paper { box-shadow: none; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <!-- MENÚ SUPERIOR -->
+    <div class="top-navbar no-print" data-html2canvas-ignore="true">
+        <div class="app-title">
+            <span>🛠️ Creador de Facturas ANSAFOR</span>
+        </div>
+        <div class="tabs-container">
+            <button onclick="storageApp.newInvoice()" class="btn-biselado btn-purple">📄 Nueva</button>
+            <button onclick="storageApp.saveInvoice()" class="btn-biselado btn-green">💾 Guardar</button>
+            <button onclick="storageApp.toggleSidebar()" class="btn-biselado btn-orange">📁 Carpeta</button>
+            <button onclick="exportarPDF()" class="btn-biselado btn-blue">⬇️ Exportar PDF Exacto</button>
+        </div>
+    </div>
+
+    <!-- CARPETA LATERAL -->
+    <div class="sidebar no-print" id="sidebar" data-html2canvas-ignore="true">
+        <div class="sidebar-header">
+            <h2 class="font-bold" style="color:#1e293b;">Mis Facturas</h2>
+            <button onclick="storageApp.toggleSidebar()" class="text-gray-500 hover:text-black font-bold">✕ Cerrar</button>
+        </div>
+        <div class="invoice-list" id="invoice-list"></div>
+    </div>
+
+    <div id="status-toast" class="no-print" data-html2canvas-ignore="true">Mensaje</div>
+
+    <!-- ZONA DE TRABAJO -->
+    <div class="workspace">
+        <div class="a4-paper">
+            <div id="pdf-content">
+                
+                <!-- CABECERA DE LOGO -->
+                <div class="header-section">
+                    <div class="logo-stripe"></div>
+                    <div class="logo-content">
+                        <div class="logo-an">AN</div>
+                        <div class="logo-safor">
+                            SAFOR
+                            <div class="logo-safor-reflejo no-print">SAFOR</div> 
+                        </div>
+                        <div class="logo-subtitle">CONSERVACION DE EDIFICIOS</div>
+                    </div>
+                </div>
+
+                <table class="info-table">
+                    <tr>
+                        <td style="width: 50%; padding-right: 20px; line-height: 1.4;">
+                            Calle Historiadora Silvia Romeu 7, 1 º pta.2<br>
+                            Valencia, 46022<br>
+                            <span style="font-style: italic;">Telef:</span> 685310689<br>
+                            <span style="font-style: italic;">correo:</span> ansaforsl@gmail.com<br>
+                            <span style="font-style: italic;">CIF :</span> B-98946825
+                        </td>
+                        <td style="width: 50%;">
+                            <table class="client-box">
+                                <tr>
+                                    <td style="width: 80px; vertical-align: top;">Facturar a :</td>
+                                    <td style="vertical-align: top;">
+                                        <div id="client-info" contenteditable="true" style="font-weight: normal; min-height: 60px;" data-placeholder="Nombre Cliente&#10;Dirección&#10;DNI/CIF"></div>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+
+                <table class="meta-table">
+                    <tr>
+                        <td style="width: 100px;">FECHA :</td>
+                        <td><div id="invoice-date" contenteditable="true" style="font-weight: normal; width: 200px;" data-placeholder="DD/MM/AAAA"></div></td>
+                    </tr>
+                    <tr>
+                        <td>N º FACTURA :</td>
+                        <td><div id="invoice-number" contenteditable="true" style="font-weight: normal; width: 200px;" data-placeholder="0001/2026"></div></td>
+                    </tr>
+                </table>
+
+                <!-- TABLA PRINCIPAL (ARQUITECTURA INFALIBLE) -->
+                <div class="table-wrapper">
+                    <table class="pdf-table">
+                        <colgroup>
+                            <col style="width: 55%;">
+                            <col style="width: 15%;">
+                            <col style="width: 15%;">
+                            <col style="width: 15%;">
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="th-left">ACTIVIDAD</th>
+                                <th class="th-center">UNIDADES</th>
+                                <th class="th-center">EUROS/UNID</th>
+                                <th class="th-right">PRECIO ( € )</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invoiceBody">
+                            <!-- Filas dinámicas -->
+                        </tbody>
+                        <tbody id="spacer-body">
+                            <!-- Fila expansiva (Lleva las líneas de la tabla hasta abajo del todo) -->
+                            <tr class="spacer-row" id="spacer-row">
+                                <td class="td-left"></td><td class="td-center"></td><td class="td-center"></td><td class="td-right"></td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <!-- ROW 1: SUBTOTAL (Aquí se dibuja la línea horizontal larga) -->
+                            <tr>
+                                <td colspan="2" rowspan="3" class="tfoot-blank"></td>
+                                <td class="tfoot-label-top">SUBTOTAL</td>
+                                <td class="tfoot-value-top" id="val-subtotal">0,00</td>
+                            </tr>
+                            <!-- ROW 2: IVA -->
+                            <tr>
+                                <td class="tfoot-label-mid">IVA 21%</td>
+                                <td class="tfoot-value-mid" id="val-iva">0,00</td>
+                            </tr>
+                            <!-- ROW 3: TOTAL -->
+                            <tr>
+                                <td class="tfoot-label-bot">TOTAL</td>
+                                <td class="tfoot-value-bot" id="val-total">0,00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+
+                    <div class="no-print text-left" data-html2canvas-ignore="true" style="margin-top: 15px;">
+                        <button onclick="app.addRow()" class="btn-add-row">
+                            + Añadir Actividad
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PIE DE PÁGINA -->
+                <div class="invoice-footer">
+                    <strong>MANTENIMIENTO INMUEBLES ANSAFOR S.L.</strong><br>
+                    Sociedad inscrita en el registro mercantil de Valencia , Tomo 10372, Folio 14, Inscripción 1ª, Hoja V.178390<br>
+                    CIF: B98946825
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('status-toast');
+            toast.innerText = msg;
+            toast.style.backgroundColor = isError ? '#ef4444' : '#10b981';
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        const app = (function() {
+            const tbody = document.getElementById('invoiceBody');
+            const elSub = document.getElementById('val-subtotal');
+            const elIva = document.getElementById('val-iva');
+            const elTot = document.getElementById('val-total');
+            const formatter = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            const parseNum = (val) => {
+                if(!val) return 0;
+                let str = val.trim();
+                if (str.includes('.') && str.includes(',')) str = str.replace(/\./g, '').replace(',', '.');
+                else if (str.includes(',')) str = str.replace(',', '.');
+                const clean = str.replace(/[^\d.-]/g, '');
+                const n = parseFloat(clean);
+                return isNaN(n) ? 0 : n;
+            };
+
+            const calculate = () => {
+                let sub = 0;
+                document.querySelectorAll('.item-row').forEach(row => {
+                    const unidText = row.querySelector('.input-unid').innerText;
+                    const eurosText = row.querySelector('.input-euros').innerText;
+                    const unid = parseNum(unidText);
+                    const euros = parseNum(eurosText);
+                    const rowPrecio = unid * euros;
+                    
+                    const precioCell = row.querySelector('.val-precio');
+                    if(rowPrecio > 0) {
+                        precioCell.innerText = formatter.format(rowPrecio);
+                        sub += rowPrecio;
+                    } else {
+                        precioCell.innerText = '';
+                    }
+                });
+
+                const iva = sub * 0.21;
+                const tot = sub + iva;
+
+                elSub.textContent = formatter.format(sub);
+                elIva.textContent = formatter.format(iva);
+                elTot.textContent = formatter.format(tot);
+            };
+
+            const addRow = (act = '', unid = '', eur = '') => {
+                const tr = document.createElement('tr');
+                tr.className = 'item-row';
+                
+                tr.innerHTML = `
+                    <td class="td-left td-relative">
+                        <button class="btn-delete no-print" onclick="this.closest('tr').remove(); app.calculate();" title="Eliminar Actividad">✕</button>
+                        <div contenteditable="true" class="input-act" data-placeholder="Describe la actividad...">${act}</div>
+                    </td>
+                    <td class="td-center">
+                        <div contenteditable="true" class="input-unid" data-placeholder="0">${unid}</div>
+                    </td>
+                    <td class="td-center">
+                        <div contenteditable="true" class="input-euros" data-placeholder="0,00">${eur}</div>
+                    </td>
+                    <td class="td-right val-precio" style="font-weight: bold;"></td>
+                `;
+
+                tr.querySelector('.input-unid').addEventListener('input', calculate);
+                tr.querySelector('.input-euros').addEventListener('input', calculate);
+                tr.querySelector('.input-euros').addEventListener('blur', function() {
+                    let text = this.innerText.trim();
+                    if(text !== "") this.innerText = formatter.format(parseNum(text));
+                });
+
+                tbody.appendChild(tr);
+                calculate();
+            };
+
+            const clearRows = () => { tbody.innerHTML = ''; calculate(); };
+
+            document.addEventListener('paste', function(e) {
+                if (e.target.isContentEditable) {
+                    e.preventDefault();
+                    let text = (e.originalEvent || e).clipboardData.getData('text/plain');
+                    document.execCommand('insertText', false, text);
+                }
+            });
+
+            return { addRow, calculate, clearRows };
+        })();
+
+        // 2. EXPORTACIÓN PDF CON SEGURIDAD EXTREMA DE MÁRGENES
+        function exportarPDF() {
+            showToast("⏳ Cuadrando geometría y exportando...", false);
+            window.scrollTo(0, 0);
+
+            const pdfContent = document.getElementById('pdf-content');
+            const spacerTds = document.querySelectorAll('#spacer-row td');
+            
+            // Auto-Altura para extender las líneas hasta el fondo
+            spacerTds.forEach(td => td.style.height = 'auto'); 
+            const currentTotalHeight = pdfContent.offsetHeight;
+            
+            // Altura garantizada para folio A4
+            const targetTotalHeight = 920; 
+            
+            if (currentTotalHeight < targetTotalHeight) {
+                const extraHeight = targetTotalHeight - currentTotalHeight;
+                spacerTds.forEach(td => td.style.height = extraHeight + 'px');
+            }
+
+            document.body.classList.add('exporting-pdf');
+
+            let numFactura = document.getElementById('invoice-number').innerText.trim().replace(/[^a-zA-Z0-9]/g, '_');
+            if(!numFactura) numFactura = "Borrador";
+
+            const opt = {
+                margin:       20, // 20 milímetros garantizados (2 centímetros) de marco exterior
+                filename:     `Factura_ANSAFOR_${numFactura}.pdf`,
+                image:        { type: 'jpeg', quality: 1 },
+                html2canvas:  { 
+                    scale: 3, // Escala perfecta para grosor de línea sólido
+                    useCORS: true,
+                    scrollY: 0,
+                    windowWidth: document.documentElement.offsetWidth
+                },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            // Retardo para que el motor de renderizado aplique bien las líneas antes de la captura
+            setTimeout(() => {
+                html2pdf().set(opt).from(pdfContent).save().then(() => {
+                    document.body.classList.remove('exporting-pdf');
+                    spacerTds.forEach(td => td.style.height = 'auto'); 
+                    showToast("✅ ¡Factura exportada PERFECTA!");
+                }).catch(err => {
+                    console.error(err);
+                    document.body.classList.remove('exporting-pdf');
+                    showToast("❌ Error al generar el archivo", true);
+                });
+            }, 200);
+        }
+
+        // 3. CARPETA DE ALMACENAMIENTO
+        const storageApp = (function() {
+            let currentId = null;
+            let db = JSON.parse(localStorage.getItem('ansafor_db_v7')) || [];
+            
+            const clientEl = document.getElementById('client-info');
+            const dateEl = document.getElementById('invoice-date');
+            const numEl = document.getElementById('invoice-number');
+            const sidebar = document.getElementById('sidebar');
+            const listEl = document.getElementById('invoice-list');
+
+            function toggleSidebar() { sidebar.classList.toggle('open'); renderList(); }
+
+            function saveInvoice() {
+                const id = currentId || Date.now().toString();
+                const data = {
+                    id: id, timestamp: Date.now(),
+                    client: clientEl.innerText, date: dateEl.innerText, number: numEl.innerText,
+                    total: document.getElementById('val-total').innerText, rows: []
+                };
+
+                document.querySelectorAll('.item-row').forEach(row => {
+                    data.rows.push({
+                        act: row.querySelector('.input-act').innerText,
+                        unid: row.querySelector('.input-unid').innerText,
+                        eur: row.querySelector('.input-euros').innerText
+                    });
+                });
+
+                const index = db.findIndex(inv => inv.id === id);
+                if(index > -1) db[index] = data; else db.push(data);
+
+                localStorage.setItem('ansafor_db_v7', JSON.stringify(db));
+                currentId = id; showToast("💾 Factura guardada correctamente."); renderList();
+            }
+
+            function loadInvoice(id) {
+                const data = db.find(inv => inv.id === id);
+                if(!data) return;
+
+                currentId = data.id;
+                clientEl.innerText = data.client; dateEl.innerText = data.date; numEl.innerText = data.number;
+
+                app.clearRows();
+                if(data.rows && data.rows.length > 0) {
+                    data.rows.forEach(r => app.addRow(r.act, r.unid, r.eur));
+                } else { app.addRow(); }
+                
+                sidebar.classList.remove('open'); showToast(`📂 Factura abierta.`);
+            }
+
+            function newInvoice() {
+                if(confirm("¿Crear una nueva factura? Perderás los cambios no guardados.")) {
+                    currentId = null;
+                    clientEl.innerText = ''; dateEl.innerText = ''; numEl.innerText = '';
+                    app.clearRows(); app.addRow(); app.addRow(); app.addRow();
+                    sidebar.classList.remove('open'); showToast("📄 Nueva plantilla lista.");
+                }
+            }
+
+            function deleteInvoice(id, e) {
+                e.stopPropagation();
+                if(confirm("¿Eliminar esta factura permanentemente?")) {
+                    db = db.filter(inv => inv.id !== id);
+                    localStorage.setItem('ansafor_db_v7', JSON.stringify(db));
+                    if(currentId === id) newInvoice();
+                    renderList();
+                }
+            }
+
+            function renderList() {
+                listEl.innerHTML = '';
+                if(db.length === 0) {
+                    listEl.innerHTML = '<div style="color: #64748b; font-size: 0.9rem; text-align: center; margin-top: 20px;">Carpeta vacía</div>';
+                    return;
+                }
+                
+                const sorted = [...db].sort((a,b) => b.timestamp - a.timestamp);
+                sorted.forEach(inv => {
+                    const div = document.createElement('div');
+                    div.className = `saved-item ${inv.id === currentId ? 'active' : ''}`;
+                    div.onclick = () => loadInvoice(inv.id);
+                    
+                    const clientPreview = inv.client ? inv.client.split('\n')[0].substring(0, 20) : 'Sin Cliente';
+                    const numPreview = inv.number || 'Sin N°';
+
+                    div.innerHTML = `
+                        <div style="font-weight: bold; color: #1e293b;">Factura ${numPreview}</div>
+                        <div style="font-size: 0.8rem; color: #64748b; margin-top: 4px;">👤 ${clientPreview}...</div>
+                        <div style="font-size: 0.8rem; color: #64748b;">💰 ${inv.total}</div>
+                        <button style="margin-top: 8px; font-size: 0.8rem; color: #ef4444; border:none; background:none; cursor:pointer;" onclick="storageApp.deleteInvoice('${inv.id}', event)">Eliminar</button>
+                    `;
+                    listEl.appendChild(div);
+                });
+            }
+
+            return { toggleSidebar, saveInvoice, newInvoice, loadInvoice, deleteInvoice };
+        })();
+
+        document.addEventListener('DOMContentLoaded', () => {
+            app.addRow(); app.addRow(); app.addRow();
+        });
+    </script>
+</body>
+</html>
